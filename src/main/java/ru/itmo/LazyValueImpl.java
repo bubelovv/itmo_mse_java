@@ -4,6 +4,7 @@ import java.util.function.Supplier;
 
 public final class LazyValueImpl<R> implements LazyValue<R> {
     private final Supplier<R> supplier;
+    private final Supplier<R> recursionSupplier;
     private boolean computed;
     private boolean computing;
     private Thread owner;
@@ -11,12 +12,18 @@ public final class LazyValueImpl<R> implements LazyValue<R> {
     private RuntimeException failure;
 
     LazyValueImpl(Supplier<R> supplier) {
+        this(supplier, null);
+    }
+
+    LazyValueImpl(Supplier<R> supplier, Supplier<R> recursionSupplier) {
         this.supplier = supplier;
+        this.recursionSupplier = recursionSupplier;
     }
 
     @Override
     public R get() throws RecursiveComputationException, InterruptedException {
         Supplier<R> toInvoke;
+        boolean recursionCall;
         while (true) {
             synchronized (this) {
                 if (computed) return value;
@@ -26,10 +33,16 @@ public final class LazyValueImpl<R> implements LazyValue<R> {
                     computing = true;
                     owner = Thread.currentThread();
                     toInvoke = supplier;
+                    recursionCall = false;
                     break;
                 }
 
-                if (owner == Thread.currentThread()) throw new RecursiveComputationException();
+                if (owner == Thread.currentThread()) {
+                    if (recursionSupplier == null) throw new RecursiveComputationException();
+                    toInvoke = recursionSupplier;
+                    recursionCall = true;
+                    break;
+                }
 
                 try {
                     wait();
@@ -46,6 +59,11 @@ public final class LazyValueImpl<R> implements LazyValue<R> {
             result = toInvoke.get();
         } catch (RuntimeException ex) {
             error = ex;
+        }
+
+        if (recursionCall) {
+            if (error != null) throw error;
+            return result;
         }
 
         synchronized (this) {

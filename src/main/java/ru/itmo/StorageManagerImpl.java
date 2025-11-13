@@ -18,7 +18,8 @@ final class StorageManagerImpl implements StorageManager {
 
     @Override
     public <R> LazyValue<R> createLazyValue(Supplier<R> supplier, Supplier<R> onRecursion) {
-        return createLazyValue(supplier);
+        Objects.requireNonNull(supplier, "supplier");
+        return new LazyValueImpl<>(supplier, onRecursion);
     }
 
     @Override
@@ -29,6 +30,7 @@ final class StorageManagerImpl implements StorageManager {
 
     @Override
     public <T, R> MemoizedFunction<T, R> createMemoizedFunction(Function<T, R> function, Function<T, R> onRecursion) {
-        return createMemoizedFunction(function);
+        Objects.requireNonNull(function, "function");
+        return new MemoizedFunctionImpl<>(function, onRecursion);
     }
 }
