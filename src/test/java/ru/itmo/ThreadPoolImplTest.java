@@ -42,31 +42,31 @@ class ThreadPoolImplTest {
         }
     }
 
-    // @Test
-    // void thenApplyChainsResults() throws Exception {
-    // 	ThreadPool pool = ThreadPool.create(3);
-    // 	try {
-    // 		LightFuture<Integer> future = pool.submit(() -> 10)
-    // 			.thenApply(value -> value * 2)
-    // 			.thenApply(value -> value + 5);
-    // 		assertEquals(25, future.get());
-    // 	} finally {
-    // 		pool.shutdown();
-    // 	}
-    // }
+    @Test
+    void thenApplyChainsResults() throws Exception {
+        ThreadPool pool = ThreadPool.create(3);
+        try {
+            LightFuture<Integer> future = pool.submit(() -> 10)
+                    .thenApply(value -> value * 2)
+                    .thenApply(value -> value + 5);
+            assertEquals(25, future.get());
+        } finally {
+            pool.shutdown();
+        }
+    }
 
-    // @Test
-    // void thenApplyPropagatesFailure() {
-    // 	ThreadPool pool = ThreadPool.create(2);
-    // 	try {
-    // 		LightFuture<Integer> future = pool.<Integer>submit(() -> {
-    // 			throw new IllegalStateException("boom");
-    // 		}).thenApply(value -> value + 1);
-    // 		assertThrows(LightExecutionException.class, future::get);
-    // 	} finally {
-    // 		pool.shutdown();
-    // 	}
-    // }
+    @Test
+    void thenApplyPropagatesFailure() {
+        ThreadPool pool = ThreadPool.create(2);
+        try {
+            LightFuture<Integer> future = pool.<Integer>submit(() -> {
+                throw new IllegalStateException("boom");
+            }).thenApply(value -> value + 1);
+            assertThrows(LightExecutionException.class, future::get);
+        } finally {
+            pool.shutdown();
+        }
+    }
 
     @Test
     void stressTestCompletesAllTasks() throws Exception {
@@ -101,16 +101,16 @@ class ThreadPoolImplTest {
         }
     }
 
-    // @Test
-    // void thenApplyRunsOnPoolThread() throws Exception {
-    // 	ThreadPoolImpl pool = (ThreadPoolImpl) ThreadPool.create(2);
-    // 	try {
-    // 		LightFuture<String> future = pool.submit(() -> 1)
-    // 			.thenApply(value -> Thread.currentThread().getName());
-    // 		String workerName = future.get();
-    // 		assertTrue(workerName.startsWith(pool.getThreadNamePrefix()));
-    // 	} finally {
-    // 		pool.shutdown();
-    // 	}
-    // }
+    @Test
+    void thenApplyRunsOnPoolThread() throws Exception {
+        ThreadPoolImpl pool = (ThreadPoolImpl) ThreadPool.create(2);
+        try {
+            LightFuture<String> future = pool.submit(() -> 1)
+                    .thenApply(value -> Thread.currentThread().getName());
+            String workerName = future.get();
+            assertTrue(workerName.startsWith(pool.getThreadNamePrefix()));
+        } finally {
+            pool.shutdown();
+        }
+    }
 }
