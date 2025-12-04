@@ -1,8 +1,8 @@
 package ru.itmo.model;
 
-import ru.itmo.aunit.ATest;
-import ru.itmo.aunit.Ignore;
+import ru.itmo.aunit.*;
 
+import java.lang.annotation.Annotation;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -16,13 +16,21 @@ public class TestRunner {
 
         for (Class<?> testClass : classesToTest) {
             Object instance = instantiate(testClass);
+            String className = testClass.getSimpleName();
 
-            for (Method method : testClass.getDeclaredMethods()) {
-                if (!method.isAnnotationPresent(ATest.class)) {
-                    continue;
+            List<Method> setUpMethods = getAnnotatedMethods(testClass, SetUp.class);
+            List<Method> beforeEachMethods = getAnnotatedMethods(testClass, BeforeEach.class);
+            List<Method> testMethods = getAnnotatedMethods(testClass, ATest.class);
+            List<Method> afterEachMethods = getAnnotatedMethods(testClass, AfterEach.class);
+            List<Method> tearDownMethods = getAnnotatedMethods(testClass, TearDown.class);
+
+            try {
+                invokeMethods(setUpMethods, instance);
+                for (Method method : testMethods) {
+                    results.add(execute(instance, className, method, beforeEachMethods, afterEachMethods));
                 }
-
-                results.add(execute(instance, testClass, method));
+            } finally {
+                invokeMethods(tearDownMethods, instance);
             }
         }
 
@@ -37,8 +45,7 @@ public class TestRunner {
         }
     }
 
-    private TestResult execute(Object instance, Class<?> testClass, Method method) throws TestExecutionException {
-        String className = testClass.getSimpleName();
+    private TestResult execute(Object instance, String className, Method method, List<Method> beforeEachMethods, List<Method> afterEachMethods) throws TestExecutionException {
         String methodName = method.getName();
         Ignore ignore = method.getAnnotation(Ignore.class);
 
@@ -48,31 +55,60 @@ public class TestRunner {
 
         ATest aTest = method.getAnnotation(ATest.class);
         Class<?> expected = aTest.expected();
-        boolean expectsException = expected != null && !ATest.NoExpected.class.equals(expected);
+        boolean expectsException = !ATest.NoExpected.class.equals(expected);
 
         long start = System.nanoTime();
+        invokeMethods(beforeEachMethods, instance);
+
+        Throwable failure = null;
+        boolean success = false;
 
         try {
             method.setAccessible(true);
             method.invoke(instance);
-            long duration = System.nanoTime() - start;
 
             if (expectsException) {
-                Throwable failure = new AssertionError("Expected exception: " + expected.getName());
-                return TestResult.failure(methodName, className, duration, failure);
+                failure = new AssertionError("Expected exception: " + expected.getName());
+            } else {
+                success = true;
             }
-
-            return TestResult.success(methodName, className, duration);
         } catch (InvocationTargetException e) {
-            long duration = System.nanoTime() - start;
-            Throwable cause = e.getCause();
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
 
             if (expectsException && expected.isInstance(cause)) {
-                return TestResult.success(methodName, className, duration);
+                success = true;
+            } else {
+                failure = cause;
             }
-
-            return TestResult.failure(methodName, className, duration, cause);
         } catch (IllegalAccessException e) {
+            throw new TestExecutionException(e);
+        }
+
+        invokeMethods(afterEachMethods, instance);
+        long duration = System.nanoTime() - start;
+
+        return (failure == null && success) ? TestResult.success(methodName, className, duration) : TestResult.failure(methodName, className, duration, failure);
+    }
+
+    private List<Method> getAnnotatedMethods(Class<?> testClass, Class<? extends Annotation> annotation) {
+        List<Method> methods = new ArrayList<>();
+
+        for (Method method : testClass.getDeclaredMethods()) {
+            if (method.isAnnotationPresent(annotation)) {
+                methods.add(method);
+            }
+        }
+
+        return methods;
+    }
+
+    private void invokeMethods(List<Method> methods, Object instance) throws TestExecutionException {
+        try {
+            for (Method method : methods) {
+                method.setAccessible(true);
+                method.invoke(instance);
+            }
+        } catch (InvocationTargetException | IllegalAccessException e) {
             throw new TestExecutionException(e);
         }
     }
